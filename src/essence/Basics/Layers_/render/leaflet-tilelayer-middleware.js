@@ -38,7 +38,11 @@ var colorFilterExtension = {
                     url.indexOf('?') === -1 ? '?' : '&'
                 }datetime=${datetime}`
 
-            if (this.options.splitColonType === 'stac-collection') {
+            // Only add exitwhenfull/skipcovered for local STAC (not external URLs)
+            // These parameters only work with search-based mosaics, not collection tiles
+            // Detect external STAC by checking if the URL contains a full protocol (http:// or https://)
+            const isExternalStac = url.includes('://titiler-pgstac.') || url.includes('://titiler_pgstac.')
+            if (this.options.splitColonType === 'stac-collection' && !isExternalStac) {
                 url += `${
                     url.indexOf('?') === -1 ? '?' : '&'
                 }exitwhenfull=false&skipcovered=false`

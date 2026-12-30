@@ -48,12 +48,17 @@ export function parseExternalStacUrl(afterColon) {
         return null
     }
 
-    // Validate ends with /titilerpgstac
-    if (!baseUrl.endsWith('/titilerpgstac')) {
+    // Validate ends with /titilerpgstac OR is a hostname containing titiler-pgstac
+    // Allow both path-based (https://example.com/titilerpgstac) and hostname-based (https://titiler-pgstac.example.com)
+    const isPathBased = baseUrl.endsWith('/titilerpgstac')
+    const isHostnameBased = baseUrl.includes('://titiler-pgstac.') || baseUrl.includes('://titiler_pgstac.')
+
+    if (!isPathBased && !isHostnameBased) {
         console.error(
-            'External STAC URL base must end with /titilerpgstac.',
+            'External STAC URL base must end with /titilerpgstac or use a titiler-pgstac hostname.',
             `Got: ${baseUrl}`,
-            'Expected format: stac-collection:https://example.com/titilerpgstac/collections/collection_name'
+            'Expected format: stac-collection:https://example.com/titilerpgstac/collections/collection_name',
+            'Or: stac-collection:https://titiler-pgstac.example.com/collections/collection_name'
         )
         return null
     }
@@ -117,7 +122,7 @@ export function transformStacUrl(
     if (!lowerUrl.startsWith('stac-collection:')) return url
 
     const afterColon = url.substring(url.indexOf(':') + 1)
-    let baseUrl, collectionName
+    let baseUrl, collectionName, urlQueryParams = {}
 
     // Detect external URL format (contains ://)
     if (afterColon.includes('://')) {
@@ -128,6 +133,16 @@ export function transformStacUrl(
         }
         baseUrl = result.baseUrl
         collectionName = result.collectionName
+
+        // Extract query parameters from the original URL
+        const queryStart = afterColon.indexOf('?')
+        if (queryStart !== -1) {
+            const queryString = afterColon.substring(queryStart + 1)
+            queryString.split('&').forEach(param => {
+                const [key, value] = param.split('=')
+                if (key) urlQueryParams[key] = value || ''
+            })
+        }
     } else {
         // Local format (existing logic)
         const splitParams = afterColon.split('?')
@@ -144,7 +159,8 @@ export function transformStacUrl(
 
     // Band selection (only if no expression exists). titiler>=2 ignores a
     // top-level bidx for STAC assets; bands go inline as assets=asset|bidx=1,2,3
-    let assetsValue = 'asset'
+    // Use assets from URL query params if provided, otherwise default to 'asset'
+    let assetsValue = urlQueryParams.assets || 'asset'
     if (
         layerData &&
         (!layerData.cogExpression || layerData.cogExpression.trim() === '')
@@ -257,8 +273,10 @@ export function buildTiTilerQueryParams(options) {
         params.push(`datetime=${datetime}`)
     }
 
-    // STAC-specific parameters
-    if (options.splitColonType === 'stac-collection') {
+    // STAC-specific parameters (only for local MMGIS STAC, not external services)
+    // exitwhenfull and skipcovered only work with search-based mosaics, not collection tiles
+    // Skip these for external STAC URLs to maintain compatibility
+    if (options.splitColonType === 'stac-collection' && options.isLocalStac) {
         params.push('exitwhenfull=false&skipcovered=false')
     }
 
